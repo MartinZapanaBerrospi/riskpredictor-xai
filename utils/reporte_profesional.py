@@ -24,7 +24,7 @@ class PDFReport(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 15)
         self.set_text_color(24, 43, 73)
-        self.cell(0, 8, "RiskPredictor RPA - Informe Ejecutivo de Riesgos", ln=True, align="L")
+        self.cell(0, 8, "RiskPredictor XAI - Informe Ejecutivo de Riesgos", ln=True, align="L")
         self.set_font("Helvetica", "", 9)
         self.set_text_color(110, 120, 135)
         self.cell(0, 6, f"Generado por Motor Analítico AI | Fecha: {datetime.now().strftime('%d/%m/%Y %H:%M')}", ln=True, align="L")
@@ -38,7 +38,7 @@ class PDFReport(FPDF):
         self.set_y(-14)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(140, 150, 165)
-        self.cell(0, 8, f"RiskPredictor RPA  |  Página {self.page_no()}", align="C")
+        self.cell(0, 8, f"RiskPredictor XAI  |  Página {self.page_no()}", align="C")
 
     def section_title(self, title):
         self.set_font("Helvetica", "B", 12)
@@ -160,7 +160,7 @@ def generar_reporte_pdf(proyecto, prediccion=None, filename="reporte_riesgo.pdf"
 
     interpretacion += (
         "Descargo de Responsabilidad: Este informe ha sido emitido de manera automatizada por el motor analítico "
-        "RiskPredictor RPA mediante algoritmos XGBoost y explicabilidad SHAP. Su objetivo es brindar soporte a la toma "
+        "RiskPredictor XAI mediante algoritmos XGBoost y explicabilidad SHAP. Su objetivo es brindar soporte a la toma "
         "de decisiones de la PMO y comités directivos."
     )
     pdf.section_body(interpretacion)

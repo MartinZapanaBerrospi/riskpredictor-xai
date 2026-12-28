@@ -298,8 +298,7 @@ shap_sample_size = min(500, len(X_test))
 X_shap_sample = X_test.sample(n=shap_sample_size, random_state=42)
 shap_values = explainer.shap_values(X_shap_sample)
 
-# Guardar el explainer para uso en la API
-joblib.dump(explainer, model_path("shap_explainer.pkl"))
+# La API no usa este explainer: calcula SHAP con pred_contribs de XGBoost.
 
 # Mapeo de feature names técnicos a nombres legibles
 FEATURE_DISPLAY_NAMES = {

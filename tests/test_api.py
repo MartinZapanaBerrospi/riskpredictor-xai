@@ -70,3 +70,47 @@ def test_predict_endpoint_invalid_payload():
     }
     response = client.post("/predict", json=payload)
     assert response.status_code == 422
+
+
+PROYECTO = {
+    "tipo_proyecto": "desarrollo software",
+    "metodologia": "scrum",
+    "duracion_estimacion": 12,
+    "presupuesto_estimado": 400000,
+    "numero_recursos": 8,
+    "tecnologias": "cloud,web",
+    "complejidad": "media",
+    "experiencia_equipo": 6,
+    "hitos_clave": 4,
+}
+
+ACCIONES_DE_GESTION = [
+    ("PUT", "/opciones-formulario", {}),
+    ("POST", "/proyectos-ejecucion", PROYECTO),
+    ("GET", "/proyectos-ejecucion", None),
+    ("GET", "/proyectos-ejecucion/x", None),
+    ("PUT", "/proyectos-ejecucion/x", {"estado": "ejecucion"}),
+    ("DELETE", "/proyectos-ejecucion/x", None),
+    ("POST", "/proyectos-ejecucion/x/finalizar", {}),
+    ("POST", "/reentrenar-modelo", None),
+    ("POST", "/enviar-reporte-mailhog", {"destinatario": "a@example.com", "proyecto": PROYECTO}),
+]
+
+
+@pytest.mark.parametrize("metodo,ruta,cuerpo", ACCIONES_DE_GESTION)
+def test_gestion_bloqueada_por_defecto(monkeypatch, metodo, ruta, cuerpo):
+    monkeypatch.delenv("HABILITAR_GESTION", raising=False)
+    assert client.request(metodo, ruta, json=cuerpo).status_code == 403
+
+
+def test_gestion_habilitada_por_variable(monkeypatch):
+    monkeypatch.setattr("api.main.DB_URL", None)
+    monkeypatch.setenv("HABILITAR_GESTION", "true")
+    assert client.get("/health").json()["gestion_habilitada"] is True
+    assert client.get("/proyectos-ejecucion").status_code == 200
+
+
+def test_generar_reporte_pdf():
+    response = client.post("/generar-reporte", json=PROYECTO)
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF")

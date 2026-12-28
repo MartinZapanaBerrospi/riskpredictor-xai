@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReportePDFButton from './ReportePDFButton';
 import ModalEnviarEmail from './ModalEnviarEmail';
 import Toast from './Toast';
@@ -23,6 +24,7 @@ interface ModalResultadoRiesgoProps {
   onClose: () => void;
   resultado: ResultadoRiesgo | null;
   proyecto: any;
+  gestion: boolean;
 }
 
 function getRiskColor(level: string): string {
@@ -45,7 +47,7 @@ function getBarColor(value: number): string {
   return '#22c55e';
 }
 
-const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClose, resultado, proyecto }) => {
+const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClose, resultado, proyecto, gestion }) => {
   const [modalEmailOpen, setModalEmailOpen] = useState(false);
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
@@ -123,7 +125,8 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
   const riskColor = getRiskColor(resultado.riesgo_general);
   const riskIcon = getRiskIcon(resultado.riesgo_general);
 
-  return (
+  // Portal: dentro de <main> el desenfoque del contenedor descoloca la ventana fija.
+  return createPortal(
     <>
       <div className="modal-editar-proyecto-overlay">
         <div className="modal-resultado-premium">
@@ -154,7 +157,7 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
               <p className="prob-label">Distribución de Probabilidades</p>
               {Object.entries(resultado.probabilidades_riesgo).map(([key, value]) => {
                 const pct = (value * 100).toFixed(1);
-                const barColor = getBarColor(value);
+                const barColor = getRiskColor(key);
                 return (
                   <div key={key} className="prob-row">
                     <div className="prob-row-header">
@@ -192,7 +195,10 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
             {resultado.factores_explicabilidad && resultado.factores_explicabilidad.length > 0 && (
               <div className="shap-factors-section" style={{ marginTop: '0.85rem', marginBottom: '0.85rem', textAlign: 'left' }}>
                 <p className="prob-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  <span>🧠</span> <strong>Explicabilidad IA (Top Factores SHAP)</strong>
+                  <span>🧠</span> <strong>Factores que más pesan (SHAP)</strong>
+                </p>
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0.2rem 0 0' }}>
+                  Un valor positivo acerca el proyecto a riesgo alto; uno negativo, a riesgo bajo.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.4rem' }}>
                   {resultado.factores_explicabilidad.map((f, idx) => (
@@ -210,7 +216,7 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
                       }}
                     >
                       <span style={{ fontWeight: 500 }}>
-                        {f.direccion === 'incrementa_riesgo' ? '🔺' : '🔻'} {f.factor}
+                        <span aria-hidden="true" style={{ color: f.direccion === 'incrementa_riesgo' ? '#ef4444' : '#22c55e' }}>{f.direccion === 'incrementa_riesgo' ? '▲' : '▼'}</span> {f.factor}
                       </span>
                       <span style={{
                         fontWeight: 600,
@@ -226,7 +232,7 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
             )}
 
             {/* Save Project */}
-            <div className="modal-resultado-actions" style={{ marginBottom: '0.75rem' }}>
+            {gestion && <div className="modal-resultado-actions" style={{ marginBottom: '0.75rem' }}>
               <button
                 type="button"
                 className="btn-save-project"
@@ -235,7 +241,7 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
               >
                 {projectSaved ? '✅ Guardado' : savingProject ? '⏳ Guardando...' : '💾 Guardar Proyecto'}
               </button>
-            </div>
+            </div>}
 
             {/* Actions */}
             <div className="modal-resultado-actions">
@@ -245,9 +251,9 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
                   ? proyecto.tecnologias
                   : (typeof proyecto.tecnologias === 'string' ? proyecto.tecnologias.split(',').map((t: string) => t.trim()) : []),
               }} />
-              <button type="button" className="btn-email" onClick={() => setModalEmailOpen(true)}>
+              {gestion && <button type="button" className="btn-email" onClick={() => setModalEmailOpen(true)}>
                 📧 Enviar por Email
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -261,7 +267,8 @@ const ModalResultadoRiesgo: React.FC<ModalResultadoRiesgoProps> = ({ open, onClo
       {toast && (
         <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
       )}
-    </>
+    </>,
+    document.body
   );
 };
 

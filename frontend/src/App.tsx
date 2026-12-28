@@ -3,6 +3,7 @@ import './App.css';
 import ProyectosEjecucion from './ProyectosEjecucion';
 import ModalResultadoRiesgoPrincipal from './ModalResultadoRiesgoPrincipal';
 import Toast from './Toast';
+import { useApi } from './useApi';
 
 const initialState = {
   tipo_proyecto: '',
@@ -47,6 +48,7 @@ function ThemeToggle() {
 function App() {
   const [form, setForm] = useState<any>(initialState);
   const [loading, setLoading] = useState(false);
+  const { estado, gestion } = useApi();
 
   const [opciones, setOpciones] = useState<Opciones>({
     tipo_proyecto: ["desarrollo software", "migración", "implementación ERP", "integración sistemas", "automatización RPA", "modernización", "soporte TI"],
@@ -137,13 +139,13 @@ function App() {
       {/* Top Navbar / Utility Bar minimalista */}
       <nav className="glass-navbar">
         <div className="navbar-logo">
-          <strong>RiskPredictor</strong> RPA
+          <strong>RiskPredictor</strong> XAI
         </div>
         <div className="navbar-actions">
-          <button onClick={() => setView('proyectos')} className="btn-ghost">
+          {gestion && <button onClick={() => setView('proyectos')} className="btn-ghost">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <span className="hide-mobile">Proyectos</span>
-          </button>
+          </button>}
           <ThemeToggle />
         </div>
       </nav>
@@ -151,7 +153,19 @@ function App() {
       <main className="container main-content-wrapper">
         <div className="header-titles">
           <h1>Motor Analítico de Riesgos</h1>
-          <p className="subtitle">Configura los parámetros del proyecto TI para generar una predicción impulsada por Inteligencia Artificial (XGBoost).</p>
+          <p className="subtitle">Configura los parámetros del proyecto TI para generar una predicción impulsada por Inteligencia Artificial (XGBoost). El modelo se entrenó con datos sintéticos.</p>
+        </div>
+
+        <div role="status">
+          {estado === 'iniciando' && (
+            <p className="api-aviso">
+              <span className="mini-spinner" aria-hidden="true"></span>
+              Iniciando el servidor: puede tardar cerca de un minuto. Mientras tanto, completa el formulario.
+            </p>
+          )}
+          {estado === 'sin-respuesta' && (
+            <p className="api-aviso">El servidor no responde. Recarga la página en unos minutos.</p>
+          )}
         </div>
         
         <form onSubmit={handleSubmit} className="risk-form">
@@ -253,7 +267,7 @@ function App() {
             {loading ? (
               <span className="flex-center gap-2">
                 <div className="mini-spinner"></div>
-                Procesando...
+                {estado === 'lista' ? 'Procesando...' : 'Iniciando el servidor...'}
               </span>
             ) : 'Generar Predicción'}
           </button>
@@ -266,6 +280,7 @@ function App() {
         onClose={() => setModalRiesgoOpen(false)}
         resultado={resultadoRiesgo}
         proyecto={formPrediccion}
+        gestion={gestion}
       />
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       </main>

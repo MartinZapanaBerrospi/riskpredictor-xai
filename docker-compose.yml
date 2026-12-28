@@ -12,6 +12,7 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/riskpredictor
       - FRONTEND_URL=http://localhost:5173
+      - HABILITAR_GESTION=true
     depends_on:
       db:
         condition: service_healthy

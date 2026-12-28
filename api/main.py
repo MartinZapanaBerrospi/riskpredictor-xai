@@ -20,8 +20,9 @@ import joblib
 import numpy as np
 import pandas as pd
 import psycopg2
+import xgboost as xgb
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
+from fastapi import Depends, BackgroundTasks, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from psycopg2.extras import RealDictCursor
@@ -60,7 +61,6 @@ class ModelRegistry:
         self.le_experiencia = None
         self.mlb = None
         self.le_riesgo = None
-        self.explainer = None
         self.feature_names = None
         self.feature_display_names = None
         self.load_all()
@@ -77,8 +77,6 @@ class ModelRegistry:
             self.mlb = joblib.load(get_model_path("mlb_tecnologias.pkl"))
             self.le_riesgo = joblib.load(get_model_path("le_riesgo_general.pkl"))
 
-            if os.path.exists(get_model_path("shap_explainer.pkl")):
-                self.explainer = joblib.load(get_model_path("shap_explainer.pkl"))
             if os.path.exists(get_model_path("feature_list.pkl")):
                 self.feature_names = joblib.load(get_model_path("feature_list.pkl"))
             if os.path.exists(get_model_path("feature_display_names.pkl")):
@@ -217,6 +215,23 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
+# Modo demo: acciones de gestión
+# ---------------------------------------------------------------------------
+def gestion_habilitada() -> bool:
+    """Las acciones de gestión están apagadas salvo que HABILITAR_GESTION sea verdadero."""
+    return os.getenv("HABILITAR_GESTION", "").strip().lower() in {"1", "true", "si", "sí"}
+
+
+def requiere_gestion():
+    """Bloquea en la demo pública lo que guarda, borra, reentrena o envía correos."""
+    if not gestion_habilitada():
+        raise HTTPException(
+            status_code=403,
+            detail="Acción desactivada en la demo pública. Actívala con HABILITAR_GESTION=true en tu instalación.",
+        )
+
+
+# ---------------------------------------------------------------------------
 # Modelos Pydantic (Schemas)
 # ---------------------------------------------------------------------------
 class ProyectoInput(BaseModel):
@@ -313,24 +328,20 @@ def _preprocess_features(proyecto_dict: dict) -> pd.DataFrame:
     return X_pred[features]
 
 
-def _compute_shap_explanations(X_pred: pd.DataFrame, predicted_class_idx: int) -> List[Dict[str, Any]]:
-    """Calcula los factores determinantes locales con SHAP."""
-    if registry.explainer is None:
-        return []
-    try:
-        shap_vals = registry.explainer.shap_values(X_pred)
-        shap_arr = np.array(shap_vals)
+def _compute_shap_explanations(X_pred: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Calcula los factores determinantes locales con SHAP.
 
-        # Extraer vector 1D de SHAP para la clase predicha
-        if shap_arr.ndim == 3:
-            if shap_arr.shape[0] == len(registry.le_riesgo.classes_):
-                vals = shap_arr[predicted_class_idx, 0, :]
-            else:
-                vals = shap_arr[0, :, predicted_class_idx]
-        elif shap_arr.ndim == 2:
-            vals = shap_arr[0, :]
-        else:
-            vals = np.ravel(shap_arr)
+    Los valores SHAP salen del propio XGBoost (TreeSHAP exacto, pred_contribs=True), sin un
+    explicador serializado: un pickle de shap/numba deja de cargar al cambiar de versión de Python.
+
+    Se explica la diferencia entre las clases "Alto" y "Bajo". Así un valor positivo siempre
+    significa más riesgo, sea cual sea la clase predicha.
+    """
+    try:
+        contribs = registry.model.get_booster().predict(xgb.DMatrix(X_pred), pred_contribs=True)
+        clases = list(registry.le_riesgo.classes_)
+        # contribs: (filas, clases, features + 1); la última columna es el sesgo.
+        vals = contribs[0, clases.index("Alto"), :-1] - contribs[0, clases.index("Bajo"), :-1]
 
         features = list(X_pred.columns)
         display_map = registry.feature_display_names or {}
@@ -342,18 +353,16 @@ def _compute_shap_explanations(X_pred: pd.DataFrame, predicted_class_idx: int) -
             feat_name = features[idx]
             impact = float(vals[idx])
             display_name = display_map.get(feat_name, feat_name.replace("_enc", "").replace("_", " ").title())
-            
-            direccion = "incrementa_riesgo" if impact > 0 else "reduce_riesgo"
-            desc = (
-                f"Eleva la probabilidad de riesgo ({impact:+.2f})"
-                if impact > 0
-                else f"Atenúa y estabiliza el riesgo ({impact:+.2f})"
-            )
+
             factores.append({
                 "factor": display_name,
                 "impacto_shap": round(impact, 4),
-                "direccion": direccion,
-                "descripcion": desc,
+                "direccion": "incrementa_riesgo" if impact > 0 else "reduce_riesgo",
+                "descripcion": (
+                    f"Acerca el proyecto a riesgo alto ({impact:+.2f})"
+                    if impact > 0
+                    else f"Acerca el proyecto a riesgo bajo ({impact:+.2f})"
+                ),
             })
         return factores
     except Exception as e:
@@ -372,7 +381,7 @@ def _predict_risk(proyecto_dict: dict) -> dict:
     sobrecosto_proba = float(registry.sobrecosto_model.predict_proba(X_pred)[0][1])
     retraso_proba = float(registry.retraso_model.predict_proba(X_pred)[0][1])
 
-    factores = _compute_shap_explanations(X_pred, int(pred_idx))
+    factores = _compute_shap_explanations(X_pred)
 
     return {
         "riesgo_general": pred_label,
@@ -426,7 +435,7 @@ def root():
 
 @app.get("/health", tags=["Sistema"])
 def health_check():
-    models_ok = registry.model is not None and registry.explainer is not None
+    models_ok = registry.model is not None and registry.retraso_model is not None
     db_ok = False
     if DB_URL:
         try:
@@ -441,6 +450,7 @@ def health_check():
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "models_loaded": models_ok,
         "database_connected": db_ok,
+        "gestion_habilitada": gestion_habilitada(),
     }
 
 
@@ -475,7 +485,7 @@ def get_opciones_formulario():
     })
 
 
-@app.put("/opciones-formulario", tags=["Configuración"])
+@app.put("/opciones-formulario", tags=["Configuración"], dependencies=[Depends(requiere_gestion)])
 def update_opciones_formulario(new_data: dict):
     with open(OPCIONES_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(new_data, f, ensure_ascii=False, indent=2)
@@ -486,7 +496,7 @@ def update_opciones_formulario(new_data: dict):
 # Gestión de Proyectos en Ejecución (CRUD PostgreSQL)
 # ---------------------------------------------------------------------------
 
-@app.post("/proyectos-ejecucion", tags=["Proyectos"])
+@app.post("/proyectos-ejecucion", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
 def add_proyecto_ejecucion(proyecto: dict):
     proyecto_id = str(uuid.uuid4())
     if not DB_URL:
@@ -518,7 +528,7 @@ def add_proyecto_ejecucion(proyecto: dict):
     return {"status": "ok", "id": proyecto_id}
 
 
-@app.get("/proyectos-ejecucion", tags=["Proyectos"])
+@app.get("/proyectos-ejecucion", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
 def list_proyectos_ejecucion():
     if not DB_URL:
         return []
@@ -536,7 +546,7 @@ def list_proyectos_ejecucion():
         return []
 
 
-@app.get("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"])
+@app.get("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
 def get_proyecto_ejecucion(proy_id: str):
     if not DB_URL:
         raise HTTPException(status_code=404, detail="Proyecto no encontrado")
@@ -554,14 +564,16 @@ def get_proyecto_ejecucion(proy_id: str):
     raise HTTPException(status_code=404, detail="Proyecto no encontrado")
 
 
-@app.put("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"])
-def update_proyecto_ejecucion(proy_id: str, datos: dict):
+@app.put("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
+def update_proyecto_ejecucion(proy_id: str, cambios: ProyectoUpdate):
     if not DB_URL:
         return {"status": "ok"}
     try:
         with get_db_connection() as conn:
             with conn.cursor() as cursor:
-                valid_keys = [k for k in datos.keys() if k != "id"]
+                # ProyectoUpdate limita las columnas: los nombres no pueden venir de la petición.
+                datos = cambios.model_dump(exclude_unset=True)
+                valid_keys = list(datos)
                 if not valid_keys:
                     return {"status": "ok"}
                 set_clause = ", ".join([f"{k} = %s" for k in valid_keys])
@@ -579,7 +591,7 @@ def update_proyecto_ejecucion(proy_id: str, datos: dict):
         raise HTTPException(status_code=500, detail="Error de base de datos al actualizar el proyecto.")
 
 
-@app.delete("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"])
+@app.delete("/proyectos-ejecucion/{proy_id}", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
 def delete_proyecto_ejecucion(proy_id: str):
     """Elimina un proyecto de la base de datos PostgreSQL de forma segura."""
     if not DB_URL:
@@ -599,7 +611,7 @@ def delete_proyecto_ejecucion(proy_id: str):
         raise HTTPException(status_code=500, detail="Error de base de datos al eliminar el proyecto.")
 
 
-@app.post("/proyectos-ejecucion/{proy_id}/finalizar", tags=["Proyectos"])
+@app.post("/proyectos-ejecucion/{proy_id}/finalizar", tags=["Proyectos"], dependencies=[Depends(requiere_gestion)])
 def finalizar_proyecto(proy_id: str, datos_finales: dict):
     if not DB_URL:
         return {"status": "ok"}
@@ -651,7 +663,7 @@ def finalizar_proyecto(proy_id: str, datos_finales: dict):
 # Reentrenamiento de Modelos
 # ---------------------------------------------------------------------------
 
-@app.post("/reentrenar-modelo", tags=["Machine Learning"])
+@app.post("/reentrenar-modelo", tags=["Machine Learning"], dependencies=[Depends(requiere_gestion)])
 def reentrenar_modelo(background_tasks: BackgroundTasks):
     """Ejecuta el pipeline de reentrenamiento y recarga los modelos en memoria."""
     script_path = os.path.join(MODELS_DIR, "train_xgboost.py")
@@ -675,17 +687,18 @@ def reentrenar_modelo(background_tasks: BackgroundTasks):
 # ---------------------------------------------------------------------------
 
 @app.post("/generar-reporte", tags=["Reportes"])
-def generar_reporte(proyecto: ProyectoInput):
+def generar_reporte(proyecto: ProyectoInput, background_tasks: BackgroundTasks):
     data = proyecto.model_dump()
     prediccion = _predict_risk(data)
     proyecto_dict = _proyecto_to_display_dict(data)
     prediccion_dict = _prediccion_to_report_dict(prediccion)
     pdf_path = os.path.join(BASE_DIR, f"reporte_riesgo_{uuid.uuid4().hex}.pdf")
     generar_reporte_pdf(proyecto_dict, prediccion_dict, filename=pdf_path)
+    background_tasks.add_task(os.remove, pdf_path)
     return FileResponse(pdf_path, media_type="application/pdf", filename="reporte_riesgo_ejecutivo.pdf")
 
 
-@app.post("/enviar-reporte-mailhog", tags=["Reportes"])
+@app.post("/enviar-reporte-mailhog", tags=["Reportes"], dependencies=[Depends(requiere_gestion)])
 def enviar_reporte_email_endpoint(request: EnvioReporteRequest):
     """Genera el reporte PDF ejecutivo y lo despacha por email SMTP."""
     prediccion = request.prediccion
@@ -698,12 +711,12 @@ def enviar_reporte_email_endpoint(request: EnvioReporteRequest):
     pdf_path = os.path.join(BASE_DIR, f"reporte_riesgo_{uuid.uuid4().hex}.pdf")
     generar_reporte_pdf(proyecto_dict, prediccion_dict, filename=pdf_path)
 
-    asunto = "Reporte Ejecutivo de Evaluación de Riesgo — RiskPredictor RPA"
+    asunto = "Reporte Ejecutivo de Evaluación de Riesgo — RiskPredictor XAI"
     cuerpo = (
         "Estimado/a,\n\n"
         "Adjunto encontrará el informe de evaluación y mitigación de riesgos generado por el "
         "motor predictivo de Inteligencia Artificial (XGBoost + SHAP Explainability).\n\n"
-        "RiskPredictor RPA — Enterprise Analytics"
+        "RiskPredictor XAI — Enterprise Analytics"
     )
     try:
         enviar_reporte_email(request.destinatario, asunto, cuerpo, pdf_path)

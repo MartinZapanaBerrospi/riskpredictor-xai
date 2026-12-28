@@ -42,7 +42,7 @@ def enviar_reporte_email(destinatario: str, asunto: str, cuerpo: str, ruta_pdf: 
     html_body = f"""
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <div style="background: linear-gradient(135deg, #3b82f6, #8b5cf6); padding: 20px; border-radius: 12px 12px 0 0;">
-            <h2 style="color: white; margin: 0; font-size: 20px;">RiskPredictor RPA</h2>
+            <h2 style="color: white; margin: 0; font-size: 20px;">RiskPredictor XAI</h2>
             <p style="color: rgba(255,255,255,0.8); margin: 5px 0 0 0; font-size: 14px;">Reporte de Evaluacion de Riesgos</p>
         </div>
         <div style="background: #f8fafc; padding: 20px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 12px 12px;">
@@ -56,7 +56,7 @@ def enviar_reporte_email(destinatario: str, asunto: str, cuerpo: str, ruta_pdf: 
     
     payload = {
         "sender": {
-            "name": "RiskPredictor RPA",
+            "name": "RiskPredictor XAI",
             "email": sender_email
         },
         "to": [
