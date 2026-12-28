@@ -3,7 +3,7 @@
 [![CI Pipeline](https://github.com/MartinZapanaBerrospi/riskpredictor-xai/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinZapanaBerrospi/riskpredictor-xai/actions/workflows/ci.yml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![XGBoost](https://img.shields.io/badge/XGBoost-2.0+-eb5424?logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
-[![SHAP](https://img.shields.io/badge/XAI-SHAP%20TreeExplainer-4B8BBE)](https://shap.readthedocs.io/)
+[![SHAP](https://img.shields.io/badge/XAI-TreeSHAP-4B8BBE)](https://shap.readthedocs.io/)
 [![React](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -86,7 +86,8 @@ Factores más influyentes según SHAP: **complejidad**, **experiencia del equipo
 
 - **Partición estratificada 80/20 antes de cualquier transformación.** El balanceo por upsampling se aplica **solo** al conjunto de entrenamiento; el de prueba conserva la distribución original. Balancear antes de partir duplicaría registros a ambos lados y daría métricas infladas.
 - **Validación cruzada estratificada de 5 folds** con `GridSearchCV` optimizando `f1_weighted`.
-- **Explicabilidad con SHAP TreeExplainer**, cuyos valores se sirven junto a cada predicción.
+- **Explicabilidad con SHAP** (TreeSHAP exacto, calculado por XGBoost con `pred_contribs`). Cada predicción incluye los cinco factores que más la mueven entre riesgo bajo y alto: un valor positivo siempre significa más riesgo.
+- **Demo pública de solo consulta.** Predecir y descargar el PDF están abiertos; guardar o borrar proyectos, reentrenar y enviar correos responden 403 salvo que la instalación defina `HABILITAR_GESTION=true` (Docker Compose ya lo hace).
 - **La brecha entre validación cruzada y prueba se reporta tal cual.** En riesgo general el F1 de CV (sobre datos balanceados) es más alto que el de prueba: es el efecto esperado del upsampling y no se maquilla.
 
 ---
@@ -100,7 +101,7 @@ flowchart TD
     PRE --> M1["XGBoost multiclase<br/>riesgo general"]
     PRE --> M2["XGBoost binario<br/>sobrecosto"]
     PRE --> M3["XGBoost binario<br/>retraso"]
-    PRE --> XAI["SHAP TreeExplainer"]
+    PRE --> XAI["TreeSHAP (XGBoost)"]
     M1 & M2 & M3 & XAI --> API
     API -->|JSON con predicción y drivers| UI
     API --> DB[("PostgreSQL / Supabase<br/>auditoría de predicciones")]
@@ -120,7 +121,7 @@ riskpredictor-xai/
 ├── models/
 │   ├── train_xgboost.py            # Entrenamiento, tuning, evaluación y SHAP
 │   ├── metrics.json                # Métricas de la última corrida
-│   └── *.pkl                       # Modelos, encoders y explainer
+│   └── *.pkl                       # Modelos y encoders
 ├── api/main.py                     # API FastAPI
 ├── frontend/                       # SPA en React 19 + TypeScript
 ├── utils/                          # Envío de correo y generación de PDF

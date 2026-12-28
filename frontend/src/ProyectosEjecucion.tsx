@@ -264,7 +264,7 @@ export default function ProyectosEjecucion({ onBack }: ProyectosEjecucionProps) 
       {/* Navbar consistente con la vista principal */}
       <nav className="glass-navbar">
         <div className="navbar-logo">
-          <strong>RiskPredictor</strong> RPA
+          <strong>RiskPredictor</strong> XAI
         </div>
         <div className="navbar-actions">
           <button onClick={onBack || (() => window.history.back())} className="btn-ghost" title="Volver">
