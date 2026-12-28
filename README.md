@@ -173,6 +173,6 @@ Con Docker: `docker compose up --build`. Copia `.env.example` a `.env` y complet
 
 ## Autor
 
-**Martín Zapana Berrospi** — Estudiante de Ingeniería de Sistemas (9no ciclo) y Bachiller en Ciencias con mención en Matemática, Universidad Nacional de Ingeniería (UNI).
+**Martín Zapana Berrospi** — Estudiante de Ingeniería de Sistemas y Bachiller en Ciencias con mención en Matemática, Universidad Nacional de Ingeniería (UNI).
 
 [Portafolio](https://www.martinzapana.com) · [LinkedIn](https://www.linkedin.com/in/martin-eduardo-zapana-berrospi/) · [GitHub](https://github.com/MartinZapanaBerrospi)
